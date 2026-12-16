@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>擬真刮鬍子模擬器 — 數位紓壓實驗室</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', 'Inter', system-ui, sans-serif;
+      overscroll-behavior: none;
+      touch-action: none;
+    }
+
+    /* 浴室鏡面微藍綠背景 */
+    .bathroom-bg {
+      background-color: #e4edf2;
+      background-image:
+        radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.8) 0%, transparent 50%),
+        radial-gradient(circle at 80% 85%, rgba(186, 212, 226, 0.55) 0%, transparent 55%);
+    }
+
+    /* 電鬍刀開啟時的細微高頻震動 */
+    @keyframes razorBuzz {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      25% { transform: translate(-1.2px, 0.8px) rotate(-0.4deg); }
+      50% { transform: translate(1.2px, -0.8px) rotate(0.4deg); }
+      75% { transform: translate(-0.8px, -0.8px) rotate(-0.2deg); }
+    }
+
+    .razor-vibrating {
+      animation: razorBuzz 0.06s infinite linear;
+    }
+
+    /* 臉頰刮乾淨後的閃亮光芒 */
+    @keyframes twinkleStar {
+      0%, 100% { transform: scale(0.7) rotate(0deg); opacity: 0.4; }
+      50% { transform: scale(1.25) rotate(25deg); opacity: 1; }
+    }
+
+    .sparkle-anim {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: twinkleStar 1.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bathroom-bg h-screen w-screen overflow-hidden flex flex-col justify-between text-slate-700">
+
+  <!-- ==================== 頂部懸浮狀態列 ==================== -->
+  <header class="relative z-20 w-full max-w-4xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 pointer-events-none">
+    <div class="pointer-events-auto bg-white/85 backdrop-blur-md border border-white shadow-lg shadow-slate-400/15 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-sm text-lg">
+          🪒
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-black text-slate-800 tracking-tight leading-none">擬真刮鬍子模擬器</h1>
+          <p class="text-[11px] font-medium text-slate-500 mt-1">按住並拖曳電鬍刀滑過下巴，把鬍渣通通刮乾淨！</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- 乾淨度進度 -->
+        <div class="bg-slate-100/90 border border-slate-200/80 px-3 py-1.5 rounded-xl flex items-baseline gap-1.5">
+          <span class="text-[11px] font-bold text-slate-500">清爽度</span>
+          <span id="clean-percent" class="text-base sm:text-lg font-black text-sky-600 font-mono">0%</span>
+        </div>
+
+        <!-- 鬍量切換 -->
+        <button id="density-btn" onclick="cycleDensity()" class="px-2.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 shadow-sm active:scale-95 transition">
+          鬍量: <span id="density-label" class="text-sky-600">絡腮鬍</span>
+        </button>
+
+        <!-- 音效開關 -->
+        <button id="sound-btn" onclick="toggleSound()" aria-label="切換音效" class="w-9 h-9 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 flex items-center justify-center text-base shadow-sm active:scale-95 transition">
+          🔊
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 主互動區：純向量男神臉龐與電鬍刀 SVG ==================== -->
+  <main class="relative flex-1 w-full flex items-center justify-center px-4 py-2 overflow-hidden">
+    <svg id="shave-svg" viewBox="0 0 440 620" class="w-full h-full max-w-[440px] max-h-[76vh] drop-shadow-xl touch-none cursor-none overflow-visible" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <!-- 健康立體膚色漸層 -->
+        <radialGradient id="skinToneGrad" cx="46%" cy="38%" r="62%">
+          <stop offset="0%" stop-color="#ffe7d6" />
+          <stop offset="68%" stop-color="#f7cbb3" />
+          <stop offset="100%" stop-color="#e5aa8c" />
+        </radialGradient>
+
+        <!-- 下顎立體高光漸層 -->
+        <linearGradient id="jawHighlightGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+          <stop offset="72%" stop-color="#ffffff" stop-opacity="0.16" />
+          <stop offset="100%" stop-color="#d49375" stop-opacity="0.22" />
+        </linearGradient>
+
+        <!-- 自然深栗黑髮色漸層 -->
+        <linearGradient id="hairGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#362e2c" />
+          <stop offset="50%" stop-color="#221d1c" />
+          <stop offset="100%" stop-color="#141110" />
+        </linearGradient>
+
+        <!-- 鬍根青灰陰影（隨刮除進度淡化） -->
+        <radialGradient id="beardShadowGrad" cx="50%" cy="62%" r="48%">
+          <stop offset="0%" stop-color="#64748b" stop-opacity="0.24" />
+          <stop offset="70%" stop-color="#64748b" stop-opacity="0.14" />
+          <stop offset="100%" stop-color="#64748b" stop-opacity="0" />
+        </radialGradient>
+
+        <!-- 電鬍刀金屬機身漸層 -->
+        <linearGradient id="razorBodyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#1e293b" />
+          <stop offset="35%" stop-color="#334155" />
+          <stop offset="70%" stop-color="#0f172a" />
+          <stop offset="100%" stop-color="#1e293b" />
+        </linearGradient>
+
+        <!-- 刀網銀色金屬漸層 -->
+        <linearGradient id="foilSilverGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#f8fafc" />
+          <stop offset="45%" stop-color="#cbd5e1" />
+          <stop offset="100%" stop-color="#94a3b8" />
+        </linearGradient>
+
+        <!-- 電鬍刀陰影 -->
+        <filter id="razorShadow" x="-25%" y="-25%" width="150%" height="150%">
+          <feDropShadow dx="4" dy="10" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.32" />
+        </filter>
+      </defs>
+
+      <!-- 1. 陽光型男肩膀、深藍休閒開領上衣與修長頸部 -->
+      <path d="M 75 620 Q 102 522 164 506 L 276 506 Q 338 522 365 620 Z" fill="#334155" />
+      <!-- 內搭清爽白 T 恤 -->
+      <path d="M 164 506 Q 220 568 276 506 L 254 506 Q 220 546 186 506 Z" fill="#f8fafc" />
+      <!-- 翻領線條 -->
+      <path d="M 164 506 L 188 556 L 220 544 L 252 556 L 276 506" fill="none" stroke="#1e293b" stroke-width="2.5" stroke-linejoin="round" />
+      <!-- 頸部與自然陰影 -->
+      <path d="M 184 432 L 184 516 Q 220 544 256 516 L 256 432 Z" fill="#eab69b" />
+      <path d="M 184 436 Q 220 474 256 436 L 256 462 Q 220 486 184 462 Z" fill="#d99d80" opacity="0.6" />
+
+      <!-- 2. 後腦勺與兩側自然髮量底層（填補太陽穴與耳後空隙） -->
+      <path d="M 96 270 C 86 165, 134 96, 220 96 C 306 96, 354 165, 344 270 C 338 295, 326 305, 316 290 L 124 290 C 114 305, 102 295, 96 270 Z" fill="#181516" />
+
+      <!-- 3. 精緻耳廓 -->
+      <g>
+        <path d="M 110 258 C 92 254, 92 304, 113 312" fill="#f5c6ad" stroke="#dca184" stroke-width="2" />
+        <path d="M 107 270 C 100 272, 100 296, 108 300" fill="none" stroke="#d59476" stroke-width="1.6" stroke-linecap="round" />
+        <path d="M 330 258 C 348 254, 348 304, 327 312" fill="#f5c6ad" stroke="#dca184" stroke-width="2" />
+        <path d="M 333 270 C 340 272, 340 296, 332 300" fill="none" stroke="#d59476" stroke-width="1.6" stroke-linecap="round" />
+      </g>
+
+      <!-- 4. 俐落少年感帥氣臉型 -->
+      <path id="face-contour" d="M 112 220 C 112 135, 328 135, 328 220 C 328 298, 318 358, 286 398 Q 252 436 220 442 Q 188 436 154 398 C 122 358, 112 298, 112 220 Z" fill="url(#skinToneGrad)" stroke="#e0a588" stroke-width="2" />
+      <path d="M 116 222 C 116 142, 324 142, 324 222 C 324 296, 314 355, 284 394 Q 252 431 220 437 Q 188 431 156 394 C 126 355, 116 296, 116 222 Z" fill="url(#jawHighlightGrad)" pointer-events="none" />
+
+      <!-- 5. 鬍根青灰陰影（隨刮除進度淡化） -->
+      <path id="beard-shadow-layer" d="M 122 292 C 128 362, 162 418, 220 438 C 278 418, 312 362, 318 292 Q 220 326 122 292 Z" fill="url(#beardShadowGrad)" />
+
+      <!-- 6. 自然蓬鬆層次韓系碎蓋短髮 -->
+      <g>
+        <path d="M 98 258
+                 C 92 162, 140 94, 220 94
+                 C 300 94, 348 162, 342 258
+                 C 338 278, 330 288, 325 282
+                 C 324 248, 318 222, 308 206
+                 Q 296 228 282 232
+                 Q 274 206 260 194
+                 Q 244 224 224 228
+                 Q 214 204 202 192
+                 Q 184 222 164 230
+                 Q 150 212 136 202
+                 C 124 218, 116 246, 115 282
+                 C 110 288, 102 278, 98 258 Z"
+              fill="url(#hairGrad)" />
+        <path d="M 145 142 Q 182 122 220 136 Q 258 122 295 142" fill="none" stroke="#524845" stroke-width="3.5" stroke-linecap="round" opacity="0.55" />
+        <path d="M 162 174 Q 192 162 216 176" fill="none" stroke="#685d59" stroke-width="2.8" stroke-linecap="round" opacity="0.45" />
+        <path d="M 278 174 Q 248 162 224 176" fill="none" stroke="#685d59" stroke-width="2.8" stroke-linecap="round" opacity="0.45" />
+      </g>
+
+      <!-- 7. 清爽帥氣五官 -->
+      <!-- 自然俐落劍眉 -->
+      <path d="M 144 238 Q 170 229 196 237" stroke="#231f20" stroke-width="4.8" stroke-linecap="round" fill="none" />
+      <path d="M 244 237 Q 270 229 296 238" stroke="#231f20" stroke-width="4.8" stroke-linecap="round" fill="none" />
+      <!-- 雙眼皮摺線 -->
+      <path d="M 152 250 Q 170 245 188 251" stroke="#c9896d" stroke-width="1.4" stroke-linecap="round" fill="none" />
+      <path d="M 252 251 Q 270 245 288 250" stroke="#c9896d" stroke-width="1.4" stroke-linecap="round" fill="none" />
+      <!-- 左眼 -->
+      <ellipse cx="170" cy="260" rx="15" ry="9.5" fill="#ffffff" />
+      <circle cx="171" cy="260" r="8" fill="#2c221e" />
+      <circle cx="171" cy="260" r="4.2" fill="#120d0b" />
+      <circle cx="167.5" cy="256.8" r="2.8" fill="#ffffff" />
+      <circle cx="174" cy="263" r="1.3" fill="#ffffff" opacity="0.85" />
+      <path d="M 154 259 Q 170 249 186 259" stroke="#1e1918" stroke-width="2.6" stroke-linecap="round" fill="none" />
+      <!-- 右眼 -->
+      <ellipse cx="270" cy="260" rx="15" ry="9.5" fill="#ffffff" />
+      <circle cx="269" cy="260" r="8" fill="#2c221e" />
+      <circle cx="269" cy="260" r="4.2" fill="#120d0b" />
+      <circle cx="265.5" cy="256.8" r="2.8" fill="#ffffff" />
+      <circle cx="272" cy="263" r="1.3" fill="#ffffff" opacity="0.85" />
+      <path d="M 254 259 Q 270 249 286 259" stroke="#1e1918" stroke-width="2.6" stroke-linecap="round" fill="none" />
+
+      <!-- 自然微紅臉頰氣色 -->
+      <ellipse cx="148" cy="286" rx="14" ry="6.5" fill="#fb7185" opacity="0.14" />
+      <ellipse cx="292" cy="286" rx="14" ry="6.5" fill="#fb7185" opacity="0.14" />
+
+      <!-- 精緻挺鼻 -->
+      <path d="M 215 262 L 213 296" stroke="#dca184" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.55" />
+      <line x1="220" y1="262" x2="220" y2="296" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.5" />
+      <path d="M 214 303 Q 220 308 226 303" stroke="#cf8f72" stroke-width="2.4" stroke-linecap="round" fill="none" />
+
+      <!-- 8. 刮鬍泡沫層（泡沫模式下顯示） -->
+      <g id="foam-layer"></g>
+
+      <!-- 9. 動態生成數百根向量鬍渣層 -->
+      <g id="hairs-layer"></g>
+
+      <!-- 10. 帥氣自然微笑唇形（位於鬍渣上方） -->
+      <path id="mouth-shape" d="M 198 346 Q 220 356 242 346" stroke="#c87261" stroke-width="3.2" stroke-linecap="round" fill="none" />
+      <path d="M 213 357 Q 220 360 227 357" stroke="#dfa088" stroke-width="1.8" stroke-linecap="round" fill="none" opacity="0.65" />
+
+      <!-- 11. 被刮斷飛濺的鬍渣粒子層 -->
+      <g id="particles-layer"></g>
+
+      <!-- 12. 刮乾淨後的閃亮星芒特效層 -->
+      <g id="sparkles-layer" visibility="hidden">
+        <path class="sparkle-anim" d="M 152 365 L 157 378 L 170 383 L 157 388 L 152 401 L 147 388 L 134 383 L 147 378 Z" fill="#ffffff" />
+        <path class="sparkle-anim" style="animation-delay: 0.4s" d="M 288 358 L 292 368 L 302 372 L 292 376 L 288 386 L 284 376 L 274 372 L 284 368 Z" fill="#fef08a" />
+        <path class="sparkle-anim" style="animation-delay: 0.8s" d="M 220 404 L 224 413 L 233 417 L 224 421 L 220 430 L 216 421 L 207 417 L 216 413 Z" fill="#ffffff" />
+      </g>
+
+      <!-- 13. 可跟隨滑鼠/手指移動的向量電鬍刀 -->
+      <g id="razor-tool" transform="translate(220, 520)" filter="url(#razorShadow)">
+        <g id="razor-inner">
+          <rect x="-46" y="-18" width="92" height="24" rx="8" fill="url(#foilSilverGrad)" stroke="#64748b" stroke-width="1.8" />
+          <line x1="-38" y1="-10" x2="38" y2="-10" stroke="#475569" stroke-width="1.5" stroke-dasharray="3 3" />
+          <line x1="-38" y1="-2" x2="38" y2="-2" stroke="#475569" stroke-width="1.5" stroke-dasharray="3 3" />
+          <path d="M -32 6 L 32 6 L 26 22 L -26 22 Z" fill="#334155" />
+          <path d="M -26 22 L 26 22 L 20 128 Q 0 138 -20 128 Z" fill="url(#razorBodyGrad)" />
+          <rect x="-12" y="36" width="24" height="58" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.5" />
+          <circle cx="0" cy="54" r="6" fill="#0ea5e9" />
+          <circle cx="0" cy="54" r="2.5" fill="#e0f2fe" />
+          <rect x="-3" y="68" width="6" height="16" rx="3" fill="#38bdf8" opacity="0.7" />
+        </g>
+      </g>
+    </svg>
+  </main>
+
+  <!-- ==================== 底部快捷操作列 ==================== -->
+  <footer class="relative z-20 w-full max-w-4xl mx-auto px-4 pb-4 pointer-events-none flex justify-center">
+    <div class="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-2 sm:gap-3 bg-white/85 backdrop-blur-md border border-white px-3 py-2 rounded-2xl shadow-lg shadow-slate-500/15">
+      <button onclick="regrowBeard(true)" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white text-xs sm:text-sm font-black shadow-sm transition">
+        <span>🌱</span>
+        <span>長出新鬍子</span>
+      </button>
+
+      <button onclick="toggleFoamMode()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 text-xs sm:text-sm font-black shadow-sm transition">
+        <span>🫧</span>
+        <span id="foam-btn-text">抹上刮鬍泡</span>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    /* ==========================================================================
+       1. Web Audio API 擬真電鬍刀馬達嗡嗡聲 ＋ 切斷鬍渣「咔滋！」高頻聲合成器
+       ========================================================================== */
+    class ShaverSoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.motorOsc = null;
+        this.motorGain = null;
+        this.isMotorRunning = false;
+        this.noiseBuffer = null;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+          const len = Math.floor(this.ctx.sampleRate * 0.06);
+          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          this.noiseBuffer = buf;
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      startMotor() {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          if (this.isMotorRunning) return;
+
+          const now = this.ctx.currentTime;
+          this.motorOsc = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          this.motorGain = this.ctx.createGain();
+
+          this.motorOsc.type = 'sawtooth';
+          this.motorOsc.frequency.setValueAtTime(118, now);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(420, now);
+
+          this.motorGain.gain.setValueAtTime(0.001, now);
+          this.motorGain.gain.linearRampToValueAtTime(0.14, now + 0.06);
+
+          this.motorOsc.connect(filter);
+          filter.connect(this.motorGain);
+          this.motorGain.connect(this.ctx.destination);
+
+          this.motorOsc.start(now);
+          this.isMotorRunning = true;
+        } catch (_) {}
+      }
+
+      stopMotor() {
+        if (!this.isMotorRunning || !this.motorOsc) return;
+        try {
+          const now = this.ctx.currentTime;
+          this.motorGain.gain.setTargetAtTime(0.0001, now, 0.03);
+          const oscToStop = this.motorOsc;
+          setTimeout(() => {
+            try { oscToStop.stop(); } catch (_) {}
+          }, 90);
+        } catch (_) {}
+        this.isMotorRunning = false;
+        this.motorOsc = null;
+      }
+
+      playHairSnip() {
+        if (!this.enabled || !this.noiseBuffer) return;
+        try {
+          this.init();
+          const now = this.ctx.currentTime;
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(3200 + Math.random() * 1400, now);
+          filter.Q.setValueAtTime(3.0, now);
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.32, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start(now);
+        } catch (_) {}
+      }
+
+      playAllClean() {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          const now = this.ctx.currentTime;
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+            gain.gain.setValueAtTime(0.14, now + idx * 0.06);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.35);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.06);
+            osc.stop(now + idx * 0.06 + 0.36);
+          });
+        } catch (_) {}
+      }
+    }
+
+    const soundEngine = new ShaverSoundEngine();
+
+    /* ==========================================================================
+       2. 鬍渣與刮鬍泡生成系統
+       ========================================================================== */
+    const DENSITY_MODES = [
+      { name: '絡腮鬍', count: 240, maxLen: 14 },
+      { name: '濃密大鬍', count: 360, maxLen: 19 },
+      { name: '微刺鬍渣', count: 150, maxLen: 8 }
+    ];
+
+    let densityIndex = 0;
+    let hairs = [];
+    let foams = [];
+    let hasFoam = false;
+    let isShaving = false;
+    let isAllCleanCelebrated = false;
+    let lastSnipSoundTime = 0;
+
+    const svgEl = document.getElementById('shave-svg');
+    const hairsLayer = document.getElementById('hairs-layer');
+    const foamLayer = document.getElementById('foam-layer');
+    const particlesLayer = document.getElementById('particles-layer');
+    const razorTool = document.getElementById('razor-tool');
+    const razorInner = document.getElementById('razor-inner');
+    const cleanPercentEl = document.getElementById('clean-percent');
+    const beardShadowEl = document.getElementById('beard-shadow-layer');
+    const mouthEl = document.getElementById('mouth-shape');
+    const sparklesEl = document.getElementById('sparkles-layer');
+
+    // 判斷點 (x, y) 是否落在下巴與兩頰鬍鬚生長區域內
+    function isInsideBeardZone(x, y) {
+      // 避開嘴巴周圍
+      const mouthDist = Math.hypot((x - 220) / 32, (y - 348) / 16);
+      if (mouthDist < 1) return false;
+
+      // 貼合少年感帥氣下顎線的 U 型鬍鬚生長區域判定
+      const normX = (x - 220) / 96;
+      const normY = (y - 292) / 144;
+      if (y < 292) return false;
+      return normX * normX + normY * normY <= 0.94;
+    }
+
+    function generateBeardAndFoam() {
+      hairsLayer.innerHTML = '';
+      foamLayer.innerHTML = '';
+      particlesLayer.innerHTML = '';
+      hairs = [];
+      foams = [];
+      isAllCleanCelebrated = false;
+      sparklesEl.setAttribute('visibility', 'hidden');
+      mouthEl.setAttribute('d', 'M 198 346 Q 220 356 242 346');
+      beardShadowEl.setAttribute('opacity', '1');
+      cleanPercentEl.textContent = '0%';
+
+      const mode = DENSITY_MODES[densityIndex];
+      const ns = 'http://www.w3.org/2000/svg';
+
+      let created = 0;
+      let attempts = 0;
+      while (created < mode.count && attempts < mode.count * 8) {
+        attempts++;
+        const x = 120 + Math.random() * 200;
+        const y = 292 + Math.random() * 146;
+        if (!isInsideBeardZone(x, y)) continue;
+
+        const len = 5 + Math.random() * (mode.maxLen - 5);
+        const spreadAngle = ((x - 220) / 100) * 0.36 + (Math.random() * 0.3 - 0.15);
+        const x2 = x + Math.sin(spreadAngle) * len;
+        const y2 = y + Math.cos(spreadAngle) * len;
+
+        const line = document.createElementNS(ns, 'line');
+        line.setAttribute('x1', x.toFixed(1));
+        line.setAttribute('y1', y.toFixed(1));
+        line.setAttribute('x2', x2.toFixed(1));
+        line.setAttribute('y2', y2.toFixed(1));
+        line.setAttribute('stroke', '#1c1917');
+        line.setAttribute('stroke-width', (1.4 + Math.random() * 0.8).toFixed(1));
+        line.setAttribute('stroke-linecap', 'round');
+        hairsLayer.appendChild(line);
+
+        hairs.push({ x, y, shaved: false, el: line });
+        created++;
+      }
+
+      // 若開啟刮鬍泡模式，生成綿密白色泡沫雲團
+      if (hasFoam) {
+        for (let i = 0; i < 65; i++) {
+          const fx = 128 + Math.random() * 184;
+          const fy = 300 + Math.random() * 134;
+          if (!isInsideBeardZone(fx, fy)) continue;
+
+          const circle = document.createElementNS(ns, 'circle');
+          circle.setAttribute('cx', fx.toFixed(1));
+          circle.setAttribute('cy', fy.toFixed(1));
+          circle.setAttribute('r', (10 + Math.random() * 12).toFixed(1));
+          circle.setAttribute('fill', '#ffffff');
+          circle.setAttribute('fill-opacity', '0.88');
+          foamLayer.appendChild(circle);
+
+          foams.push({ x: fx, y: fy, cleared: false, el: circle });
+        }
+      }
+    }
+
+    /* ==========================================================================
+       3. 電鬍刀刮除判定與鬍渣飛濺粒子特效
+       ========================================================================== */
+    function clientToSVGPoint(clientX, clientY) {
+      try {
+        if (!svgEl || typeof svgEl.createSVGPoint !== 'function') {
+          return { x: 220, y: 520 };
+        }
+        const pt = svgEl.createSVGPoint();
+        pt.x = clientX;
+        pt.y = clientY;
+        const ctm = svgEl.getScreenCTM();
+        if (!ctm) return { x: 220, y: 520 };
+        const transformed = pt.matrixTransform(ctm.inverse());
+        return { x: transformed.x, y: transformed.y };
+      } catch (_) {
+        return { x: 220, y: 520 };
+      }
+    }
+
+    // 電鬍刀刀頭刮過 (rx, ry) 時清除刀網範圍內的鬍渣與泡沫
+    function shaveAt(rx, ry) {
+      if (razorTool) {
+        razorTool.setAttribute('transform', `translate(${rx.toFixed(1)}, ${ry.toFixed(1)})`);
+      }
+
+      const bladeHalfW = 46;
+      const bladeHalfH = 18;
+      let cutAny = false;
+
+      for (const h of hairs) {
+        if (h.shaved) continue;
+        if (Math.abs(h.x - rx) <= bladeHalfW && Math.abs(h.y - (ry - 6)) <= bladeHalfH) {
+          h.shaved = true;
+          h.el.setAttribute('visibility', 'hidden');
+          spawnCutHairParticle(h.x, h.y);
+          cutAny = true;
+        }
+      }
+
+      if (hasFoam) {
+        for (const f of foams) {
+          if (f.cleared) continue;
+          if (Math.abs(f.x - rx) <= bladeHalfW + 6 && Math.abs(f.y - (ry - 6)) <= bladeHalfH + 6) {
+            f.cleared = true;
+            f.el.setAttribute('visibility', 'hidden');
+          }
+        }
+      }
+
+      if (cutAny) {
+        const now = performance.now();
+        if (now - lastSnipSoundTime > 55) {
+          lastSnipSoundTime = now;
+          soundEngine.playHairSnip();
+          if (navigator.vibrate) navigator.vibrate(10);
+        }
+        updateCleanProgress();
+      }
+    }
+
+    function spawnCutHairParticle(x, y) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const p = document.createElementNS(ns, 'line');
+      const len = 4 + Math.random() * 5;
+      const angle = Math.random() * Math.PI * 2;
+      p.setAttribute('x1', x.toFixed(1));
+      p.setAttribute('y1', y.toFixed(1));
+      p.setAttribute('x2', (x + Math.cos(angle) * len).toFixed(1));
+      p.setAttribute('y2', (y + Math.sin(angle) * len).toFixed(1));
+      p.setAttribute('stroke', '#1c1917');
+      p.setAttribute('stroke-width', '1.8');
+      p.setAttribute('stroke-linecap', 'round');
+      particlesLayer.appendChild(p);
+
+      const vx = (Math.random() - 0.5) * 48;
+      const vy = -14 - Math.random() * 24;
+      let frame = 0;
+
+      const animateDrop = () => {
+        frame++;
+        const t = frame / 18;
+        const dx = vx * t;
+        const dy = vy * t + 65 * t * t;
+        p.setAttribute('transform', `translate(${dx.toFixed(1)}, ${dy.toFixed(1)}) rotate(${(frame * 18).toFixed(0)}, ${x.toFixed(1)}, ${y.toFixed(1)})`);
+        p.setAttribute('opacity', Math.max(0, 1 - t).toFixed(2));
+        if (frame < 18) {
+          requestAnimationFrame(animateDrop);
+        } else if (p.parentNode) {
+          p.parentNode.removeChild(p);
+        }
+      };
+      requestAnimationFrame(animateDrop);
+    }
+
+    function updateCleanProgress() {
+      if (hairs.length === 0) return;
+      const shavedCount = hairs.filter(h => h.shaved).length;
+      const pct = Math.round((shavedCount / hairs.length) * 100);
+      cleanPercentEl.textContent = `${pct}%`;
+
+      // 隨著刮除進度淡化下巴青灰色鬍根陰影
+      beardShadowEl.setAttribute('opacity', Math.max(0, 1 - pct / 100).toFixed(2));
+
+      // 全部刮乾淨時觸發陽光帥氣微笑與閃亮星芒
+      if (pct === 100 && !isAllCleanCelebrated) {
+        isAllCleanCelebrated = true;
+        mouthEl.setAttribute('d', 'M 192 344 Q 220 370 248 344');
+        sparklesEl.setAttribute('visibility', 'visible');
+        soundEngine.playAllClean();
+        if (navigator.vibrate) navigator.vibrate([30, 40, 50]);
+      }
+    }
+
+    /* ==========================================================================
+       4. 滑鼠與觸控互動事件
+       ========================================================================== */
+    if (svgEl) {
+      svgEl.addEventListener('pointerdown', (e) => {
+        try {
+          isShaving = true;
+          if (razorInner) razorInner.classList.add('razor-vibrating');
+          soundEngine.startMotor();
+          const pt = clientToSVGPoint(e.clientX, e.clientY);
+          shaveAt(pt.x, pt.y);
+          if (e.cancelable) e.preventDefault();
+        } catch (_) {}
+      });
+
+      svgEl.addEventListener('pointermove', (e) => {
+        try {
+          const pt = clientToSVGPoint(e.clientX, e.clientY);
+          if (isShaving) {
+            shaveAt(pt.x, pt.y);
+          } else if (razorTool) {
+            razorTool.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+          }
+        } catch (_) {}
+      });
+    }
+
+    window.addEventListener('pointerup', () => {
+      isShaving = false;
+      if (razorInner) razorInner.classList.remove('razor-vibrating');
+      soundEngine.stopMotor();
+    });
+
+    window.addEventListener('pointercancel', () => {
+      isShaving = false;
+      if (razorInner) razorInner.classList.remove('razor-vibrating');
+      soundEngine.stopMotor();
+    });
+
+    /* ==========================================================================
+       5. 底部控制列功能
+       ========================================================================== */
+    function regrowBeard(playFeedback = false) {
+      generateBeardAndFoam();
+      if (playFeedback) soundEngine.playHairSnip();
+    }
+
+    function cycleDensity() {
+      densityIndex = (densityIndex + 1) % DENSITY_MODES.length;
+      document.getElementById('density-label').textContent = DENSITY_MODES[densityIndex].name;
+      generateBeardAndFoam();
+    }
+
+    function toggleFoamMode() {
+      hasFoam = !hasFoam;
+      document.getElementById('foam-btn-text').textContent = hasFoam ? '清除刮鬍泡' : '抹上刮鬍泡';
+      generateBeardAndFoam();
+    }
+
+    function toggleSound() {
+      soundEngine.enabled = !soundEngine.enabled;
+      if (!soundEngine.enabled) soundEngine.stopMotor();
+      document.getElementById('sound-btn').textContent = soundEngine.enabled ? '🔊' : '🔇';
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      generateBeardAndFoam();
+    });
+  </script>
+</body>
+</html>
